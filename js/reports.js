@@ -202,16 +202,10 @@ class ReportService {
             // La venta no guarda la categoría: se toma del inventario actual.
             const product = productMap.get(item.barcode);
             const name = this.resolveCategory(product, item.description);
-            if (!categories.has(name)) categories.set(name, { category: name, pieces: 0, amount: 0, prices: [], products: new Map() });
+            if (!categories.has(name)) categories.set(name, { category: name, pieces: 0, amount: 0 });
             const row = categories.get(name);
             row.pieces += pieces;
             row.amount += amount;
-            if (pieces > 0 && Number.isFinite(item.price)) row.prices.push(item.price);
-            // Por nombre: varios códigos pueden llamarse igual (p. ej. "Collar").
-            const key = this._plainName(item.description) || item.barcode;
-            const entry = row.products.get(key) || { description: item.description || product?.description || String(key), pieces: 0 };
-            entry.pieces += pieces;
-            row.products.set(key, entry);
         };
         this._getSalesLines(valid).forEach(item =>
             add(item, (item.quantity || 0) - (item.buenFinFreeQty || 0), item.amount || 0));
@@ -228,12 +222,7 @@ class ReportService {
             unassignedRefund += (r.refundAmount || 0) - assigned;
         });
 
-        const rows = [...categories.values()].map(({ products, prices, ...row }) => ({
-            ...row,
-            minPrice: prices.length ? prices.reduce((a, b) => Math.min(a, b)) : null,
-            maxPrice: prices.length ? prices.reduce((a, b) => Math.max(a, b)) : null,
-            topProduct: [...products.values()].sort((a, b) => b.pieces - a.pieces)[0]
-        })).sort((a, b) => b.pieces - a.pieces || b.amount - a.amount);
+        const rows = [...categories.values()].sort((a, b) => b.pieces - a.pieces || b.amount - a.amount);
         return {
             categories: rows,
             totalPieces: rows.reduce((sum, r) => sum + r.pieces, 0),

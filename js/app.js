@@ -3769,7 +3769,7 @@ class App {
         return row;
     }
 
-    // Piezas, dinero y precio por categoría para las ventas dadas (sólo consulta).
+    // Piezas, porcentaje y dinero recaudado por categoría para las ventas dadas (sólo consulta).
     renderCategoryRanking(prefix, sales, period) {
         const { categories, totalPieces, totalAmount, unassignedRefund } = ReportService.getCategoryRanking(sales);
         const winner = document.getElementById(`${prefix}-category-winner`);
@@ -3779,7 +3779,6 @@ class App {
         const money = value => MonthlyArchiveView.money(value);
         const count = n => `${n} ${n === 1 ? 'pieza' : 'piezas'}`;
         const share = n => totalPieces > 0 ? `${Math.round(n / totalPieces * 100)}%` : '—';
-        const price = c => c.minPrice === null ? '—' : c.minPrice === c.maxPrice ? money(c.minPrice) : `${money(c.minPrice)} a ${money(c.maxPrice)}`;
         winner.replaceChildren(); bars.replaceChildren(); table.replaceChildren();
         if (!categories.length) { winner.appendChild(node('p', `Sin ventas ${period}.`, 'month-rank-note')); return; }
 
@@ -3793,22 +3792,17 @@ class App {
         } else winner.appendChild(node('p', 'Todas las piezas vendidas fueron devueltas.', 'month-rank-note'));
 
         if (leaders.length) for (const c of categories) {
-            const notes = [];
-            if (c.minPrice !== null) notes.push(`Precio: ${price(c)}`);
-            // Con nombres básicos ("Collar") repetir el producto no aporta nada.
-            if (c.topProduct?.pieces > 0 && ReportService._plainName(c.topProduct.description) !== ReportService._plainName(c.category)) notes.push(`Más vendido: ${c.topProduct.description}`);
-            bars.appendChild(this._rankRow({ name: c.category, notes, ratio: c.pieces / best, value: `${count(c.pieces)} · ${share(c.pieces)}`, details: [money(c.amount)], best: c.pieces === best }));
+            bars.appendChild(this._rankRow({ name: c.category, notes: [], ratio: c.pieces / best, value: `${count(c.pieces)} · ${share(c.pieces)}`, details: [money(c.amount)], best: c.pieces === best }));
         }
 
         const rows = categories.map(c => [
-            c.category, c.pieces, totalPieces > 0 ? `${(c.pieces / totalPieces * 100).toFixed(1)}%` : '—', price(c), money(c.amount),
-            c.topProduct?.pieces > 0 ? `${c.topProduct.description} (${c.topProduct.pieces})` : '—'
+            c.category, c.pieces, totalPieces > 0 ? `${(c.pieces / totalPieces * 100).toFixed(1)}%` : '—', money(c.amount)
         ]);
-        if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', '—', money(-unassignedRefund), '—']);
-        rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', '', money(totalAmount), '']);
+        if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', money(-unassignedRefund)]);
+        rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', money(totalAmount)]);
         const detail = node('details');
-        detail.append(node('summary', 'Ver tabla completa'), MonthlyArchiveView.table(['Categoría', 'Piezas', '% de piezas', 'Precio por pieza', 'Dinero vendido', 'Producto más vendido'], rows,
-            'Piezas y dinero con devoluciones ya descontadas; no incluye ventas canceladas. El precio es el cobrado en cada venta. Se usa la categoría actual del inventario; si es “Otros” o el producto ya no existe, se toma del nombre cuando coincide.'));
+        detail.append(node('summary', 'Ver tabla con total'), MonthlyArchiveView.table(['Categoría', 'Piezas', '% de piezas', 'Recaudado'], rows,
+            'Lo recaudado es lo cobrado en cada venta, con descuentos por cantidad y devoluciones ya aplicados; no incluye ventas canceladas. Se usa la categoría actual del inventario; si es “Otros” o el producto ya no existe, se toma del nombre cuando coincide.'));
         table.appendChild(detail);
     }
 
