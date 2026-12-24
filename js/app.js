@@ -3697,15 +3697,15 @@ class App {
             for (const id of ['sales', 'transactions', 'pieces', 'profit', 'margin', 'best-month', 'best-month-value']) {
                 const el = document.getElementById(`${prefix}-${id}`); if (el) el.textContent = '—';
             }
-            for (const suffix of ['financial', 'volume', 'top-products', 'categories']) {
+            for (const suffix of ['financial', 'volume', 'top-products']) {
                 const canvas = document.getElementById(`${prefix}-${suffix}-chart`);
                 if (canvas && typeof Chart !== 'undefined') Chart.getChart(canvas)?.destroy();
             }
             if (prefix === 'monthly') {
                 document.getElementById('report-month-products').textContent = '';
-                document.getElementById('monthly-category-winner').textContent = '—';
+                document.getElementById('monthly-category-winner').replaceChildren();
                 document.getElementById('monthly-category-table').replaceChildren();
-                document.getElementById('monthly-categories-container').classList.add('hidden');
+                document.getElementById('monthly-category-bars').replaceChildren();
             }
         };
         clear();
@@ -3758,17 +3758,37 @@ class App {
     renderMonthlyCategories(sales) {
         const { categories, totalPieces, totalAmount, unassignedRefund } = ReportService.getCategoryRanking(sales);
         const winner = document.getElementById('monthly-category-winner');
+        const bars = document.getElementById('monthly-category-bars');
         const table = document.getElementById('monthly-category-table');
-        const chart = document.getElementById('monthly-categories-container');
-        const best = categories[0]?.pieces || 0;
-        chart.classList.toggle('hidden', best <= 0);
-        table.replaceChildren();
-        if (!categories.length) { winner.textContent = 'Sin ventas en este mes.'; return; }
+        const node = (tag, text, className) => MonthlyArchiveView.node(tag, text, className);
+        const count = n => `${n} ${n === 1 ? 'pieza' : 'piezas'}`;
+        const share = n => totalPieces > 0 ? `${Math.round(n / totalPieces * 100)}%` : '—';
+        winner.replaceChildren(); bars.replaceChildren(); table.replaceChildren();
+        if (!categories.length) { winner.appendChild(node('p', 'Sin ventas en este mes.', 'month-rank-note')); return; }
 
-        const leaders = categories.filter(c => c.pieces === best).map(c => c.category);
-        winner.textContent = best <= 0 ? 'Todas las piezas de este mes fueron devueltas.'
-            : leaders.length > 1 ? `Empate: ${leaders.join(' y ')}, con ${best} piezas cada uno`
-            : `Lo más vendido: ${leaders[0]}, con ${best} ${best === 1 ? 'pieza' : 'piezas'}`;
+        const best = categories[0].pieces;
+        const leaders = best > 0 ? categories.filter(c => c.pieces === best) : [];
+        if (leaders.length) {
+            winner.append(
+                node('span', leaders.length > 1 ? 'Empate en lo más vendido' : 'Lo más vendido', 'month-rank-label'),
+                node('strong', leaders.map(c => c.category).join(' y '), 'month-rank-name'),
+                node('span', leaders.length > 1 ? `${count(best)} cada categoría` : `${count(best)} de ${totalPieces} vendidas en el mes (${share(best)})`, 'month-rank-note'));
+        } else winner.appendChild(node('p', 'Todas las piezas de este mes fueron devueltas.', 'month-rank-note'));
+
+        // Barras en HTML: se ven igual sin internet y el valor siempre está escrito.
+        if (leaders.length) for (const c of categories) {
+            const row = node('li', undefined, 'month-rank-row' + (c.pieces === best ? ' is-best' : ''));
+            const text = node('div', undefined, 'month-rank-text');
+            text.appendChild(node('span', c.category, 'month-rank-category'));
+            if (c.topProduct?.pieces > 0) text.appendChild(node('span', `Más pedido: ${c.topProduct.description}`, 'month-rank-product'));
+            const track = node('div', undefined, 'month-rank-track');
+            const fill = node('div', undefined, 'month-rank-fill');
+            fill.style.width = `${Math.max(0, c.pieces / best * 100)}%`;
+            track.setAttribute('aria-hidden', 'true'); track.appendChild(fill);
+            const value = node('div', undefined, 'month-rank-value');
+            value.append(node('strong', count(c.pieces)), node('span', share(c.pieces)));
+            row.append(text, track, value); bars.appendChild(row);
+        }
 
         const money = value => MonthlyArchiveView.money(value);
         const rows = categories.map(c => [
@@ -3777,10 +3797,10 @@ class App {
         ]);
         if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', money(-unassignedRefund), '—']);
         rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', money(totalAmount), '']);
-        table.appendChild(MonthlyArchiveView.table(['Categoría', 'Piezas', '% del mes', 'Importe', 'Producto más vendido'], rows,
+        const detail = node('details');
+        detail.append(node('summary', 'Ver importes y detalle'), MonthlyArchiveView.table(['Categoría', 'Piezas', '% del mes', 'Importe', 'Producto más vendido'], rows,
             'Piezas e importes con devoluciones ya descontadas; no incluye ventas canceladas. Se usa la categoría que cada producto tiene hoy en el inventario.'));
-
-        if (best > 0) this._renderVolumeChart(chart, 'monthly-categories-chart', 'myChartCategoriasMes', categories.map(c => c.category), categories.map(c => c.pieces));
+        table.appendChild(detail);
     }
 
     updateHistoricalAnnual() {

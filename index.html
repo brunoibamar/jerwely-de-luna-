@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jewerly De Luna - Punto de Venta</title>
-    <link rel="stylesheet" href="css/styles.css?v=20261118-access-ui1">
+    <link rel="stylesheet" href="css/styles.css?v=20261224-categories2">
     <link rel="stylesheet" href="css/login-premium.css?v=20261118-login1">
 </head>
     <body>
@@ -894,11 +894,11 @@
                               <button type="button" id="report-month-load" class="btn btn-outline">Consultar mes</button>
                           </div>
                           <p id="report-month-status" class="volume-help-text-small" role="status" aria-live="polite"></p>
-                          <div class="admin-only" id="monthly-category-section" style="margin-bottom: 32px;">
-                              <h3 class="section-title">Lo más vendido del mes por categoría</h3>
-                              <p id="monthly-category-winner" class="report-value" style="margin-bottom: 16px;">—</p>
-                              <div id="monthly-categories-container" class="chart-container hidden" role="img" aria-label="Piezas vendidas en el mes por categoría; los datos están en la tabla siguiente"><canvas id="monthly-categories-chart"></canvas></div>
-                              <div id="monthly-category-table" style="margin-top: 16px;"></div>
+                          <div class="admin-only" id="monthly-category-section">
+                              <h3 class="section-title">Ventas del mes por categoría</h3>
+                              <div id="monthly-category-winner" class="month-rank-winner"></div>
+                              <ul id="monthly-category-bars" class="month-rank-bars" aria-label="Piezas vendidas en el mes por categoría"></ul>
+                              <div id="monthly-category-table" class="archive-view"></div>
                           </div>
                           <p id="report-month-products" class="volume-help-text-small"></p>
                           <div id="monthly-top-products-container" class="chart-container admin-only" aria-label="Productos más vendidos del mes"><canvas id="monthly-top-products-chart"></canvas></div>
@@ -1428,6 +1428,6 @@
       <script src="js/guarantee.js?v=20261104-history1"></script>
       <script src="js/telegram-notify.js?v=20261104-history1"></script>
       <script src="js/guest-admin.js?v=20261118-resumed-access1"></script>
-      <script src="js/app.js?v=20261224-categories1"></script>
+      <script src="js/app.js?v=20261224-categories2"></script>
 </body>
 </html>

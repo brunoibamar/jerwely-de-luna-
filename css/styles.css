@@ -4762,3 +4762,30 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+/* Lo más vendido del mes por categoría */
+#monthly-category-section { margin-bottom: 32px; padding: 24px; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); }
+.month-rank-winner:not(:empty) { padding-bottom: 20px; margin-bottom: 12px; border-bottom: 1px solid var(--border-color); }
+.month-rank-label, .month-rank-name, .month-rank-note { display: block; }
+.month-rank-label { color: var(--text-secondary); font-size: 14px; }
+.month-rank-name { margin: 4px 0; color: var(--gold-light); font-size: 32px; line-height: 1.2; overflow-wrap: anywhere; }
+.month-rank-note { color: var(--text-secondary); font-size: 15px; }
+.month-rank-bars { list-style: none; margin: 0; padding: 0; }
+.month-rank-row { display: grid; grid-template-columns: minmax(140px, 240px) 1fr 100px; align-items: center; gap: 20px; padding: 12px 0; }
+.month-rank-text { min-width: 0; }
+.month-rank-category { display: block; color: var(--text-primary); font-size: 16px; font-weight: 600; }
+.month-rank-product { display: block; margin-top: 2px; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+.month-rank-track { height: 18px; border-radius: 0 4px 4px 0; background: var(--bg-tertiary); }
+.month-rank-fill { height: 100%; border-radius: 0 4px 4px 0; background: #8c7430; }
+.month-rank-row.is-best .month-rank-fill { background: var(--gold); }
+.month-rank-value { text-align: right; }
+.month-rank-value strong { display: block; color: var(--text-primary); font-size: 16px; white-space: nowrap; }
+.month-rank-value span { color: var(--text-secondary); font-size: 13px; }
+#monthly-category-table { margin: 0; padding: 0; border: 0; background: none; }
+#monthly-category-table details { margin-top: 12px; }
+@media (max-width: 600px) {
+    #monthly-category-section { padding: 16px; }
+    .month-rank-name { font-size: 26px; }
+    .month-rank-row { grid-template-columns: 1fr auto; gap: 8px 12px; }
+    .month-rank-track { grid-column: 1 / -1; grid-row: 2; }
+}

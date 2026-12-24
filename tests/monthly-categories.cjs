@@ -10,8 +10,6 @@ const { chromium } = require('playwright');
         const errors = [];
         page.on('pageerror', error => errors.push(error.message));
         await page.route('https://api.telegram.org/**', route => route.abort());
-        // Opcional: copia local de Chart.js para revisar la gráfica sin internet.
-        if (process.env.POS_CHART_JS) await page.route('**/chart.umd.min.js', route => route.fulfill({ path: process.env.POS_CHART_JS, contentType: 'text/javascript' }));
         await page.goto(pathToFileURL(path.resolve('index.html')).href);
         await page.waitForFunction(() => window.app?.isInitialized);
         const result = await page.evaluate(async () => {
@@ -37,9 +35,10 @@ const { chromium } = require('playwright');
             const snapshot = () => JSON.stringify([...AppStorage.records]) + JSON.stringify(AppStorage.originals) + JSON.stringify({ ...localStorage });
             const before = snapshot();
             const read = () => ({
-                winner: document.getElementById('monthly-category-winner').textContent,
+                winner: [...document.getElementById('monthly-category-winner').children].map(e => e.textContent).join(' | '),
+                bars: [...document.querySelectorAll('.month-rank-row')].map(r => [r.querySelector('.month-rank-category').textContent, r.querySelector('.month-rank-fill').style.width, r.classList.contains('is-best')]),
                 rows: [...document.querySelectorAll('#monthly-category-table tbody tr')].map(r => [...r.cells].map(c => c.textContent)),
-                injected: !!document.querySelector('#monthly-category-table b'),
+                injected: !!document.querySelector('#monthly-category-section b'),
                 pieces: document.getElementById('monthly-pieces').textContent, sales: document.getElementById('monthly-sales').textContent
             });
             const select = document.getElementById('report-month-select');
@@ -54,20 +53,21 @@ const { chromium } = require('playwright');
             const failed = await show(month);
             ReportService.getMonthlySales = original;
             await show(month);
-            return { previous, empty, current, failed, unchanged: before === snapshot(), chart: window.myChartCategoriasMes?.data.datasets[0].data };
+            return { previous, empty, current, failed, unchanged: before === snapshot() };
         });
         // Aretes 6+2-3 devueltas = 5; Anillos 5-1 gratis = 4; Collares = 4.
-        assert.equal(result.current.winner, 'Lo más vendido: Aretes, con 5 piezas');
+        assert.equal(result.current.winner, 'Lo más vendido | Aretes | 5 piezas de 14 vendidas en el mes (36%)');
         assert.deepEqual(result.current.rows.map(r => r.slice(0, 2)), [['Aretes', '5'], ['Collares', '4'], ['Anillos', '4'], ['Ya no está en inventario', '1'], ['Total', '14']]);
         assert.equal(result.current.rows[0][4], 'Aretes <b>luna</b> (3)');
         assert.equal(result.current.injected, false);
         assert.equal(result.current.pieces, '14');
         assert.equal(result.current.rows.at(-1)[3].replace(/,/g, ''), result.current.sales.replace(/,/g, ''));
-        assert.equal(result.previous.winner, 'Lo más vendido: Collares, con 30 piezas');
+        assert.equal(result.previous.winner, 'Lo más vendido | Collares | 30 piezas de 30 vendidas en el mes (100%)');
         assert.equal(result.empty.winner, 'Sin ventas en este mes.');
-        assert.equal(result.failed.winner, '—'); assert.equal(result.failed.rows.length, 0);
+        assert.equal(result.failed.winner, ''); assert.equal(result.failed.rows.length, 0);
         assert.equal(result.unchanged, true);
-        if (process.env.POS_CHART_JS) assert.deepEqual(result.chart, [5, 4, 4, 1]);
+        assert.deepEqual(result.current.bars, [['Aretes', '100%', true], ['Collares', '80%', false], ['Anillos', '80%', false], ['Ya no está en inventario', '20%', false]]);
+        assert.equal(result.failed.bars.length, 0);
         assert.deepEqual(errors, []);
         if (process.env.POS_SHOT) {
             for (const [name, width] of [['pc', 1366], ['movil', 390]]) {
