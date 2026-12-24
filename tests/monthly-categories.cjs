@@ -1,0 +1,85 @@
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { chromium } = require('playwright');
+
+(async () => {
+    const browser = await chromium.launch({ channel: 'msedge', headless: true });
+    try {
+        const page = await browser.newPage({ timezoneId: 'America/Mexico_City', viewport: { width: 1366, height: 900 } });
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.message));
+        await page.route('https://api.telegram.org/**', route => route.abort());
+        // Opcional: copia local de Chart.js para revisar la gráfica sin internet.
+        if (process.env.POS_CHART_JS) await page.route('**/chart.umd.min.js', route => route.fulfill({ path: process.env.POS_CHART_JS, contentType: 'text/javascript' }));
+        await page.goto(pathToFileURL(path.resolve('index.html')).href);
+        await page.waitForFunction(() => window.app?.isInitialized);
+        const result = await page.evaluate(async () => {
+            Auth.currentUser = { id: 1, role: 'admin', name: 'Prueba' };
+            const now = new Date();
+            const old = new Date(now.getFullYear(), now.getMonth() - 1, 15, 12);
+            const product = (barcode, description, category) => ({ barcode, description, category, price: 100, cost: 40, stock: 50 });
+            const line = (barcode, description, quantity, extra = {}) => ({ barcode, description, quantity, price: 100, amount: (quantity - (extra.buenFinFreeQty || 0)) * 100, ...extra });
+            const sale = (id, date, items, status = 'active') => ({ id, date: date.toISOString(), status, paymentMethod: 'cash', items, total: items.reduce((n, i) => n + i.amount, 0) });
+            const sales = [
+                sale('S1', now, [line('AR1', 'Aretes <b>luna</b>', 6), line('CO1', 'Collar sol', 4)]),
+                sale('S2', now, [line('AN1', 'Anillo mar', 5, { buenFinFreeQty: 1 }), line('AR2', 'Aretes flor', 2)]),
+                sale('S3', now, [line('BORRADO', 'Pieza retirada', 1)]),
+                sale('CANCELADA', now, [line('AN1', 'Anillo mar', 40)], 'canceled'),
+                sale('PASADA', old, [line('CO1', 'Collar sol', 30)])
+            ];
+            await AppStorage.transaction(() => {
+                Inventory.saveProducts([product('AR1', 'Aretes <b>luna</b>', 'Aretes'), product('AR2', 'Aretes flor', 'Aretes'), product('CO1', 'Collar sol', 'Collares'), product('AN1', 'Anillo mar', 'Anillos')]);
+                SaleService.save(sales); SaleService.saveHistorical(sales);
+                Returns.save([{ id: 'R1', saleId: 'S1', date: now.toISOString(), refundAmount: 300, items: [line('AR1', 'Aretes <b>luna</b>', 3)] }]);
+            });
+            document.querySelectorAll('.modal-overlay').forEach(m => m.classList.add('hidden'));
+            const snapshot = () => JSON.stringify([...AppStorage.records]) + JSON.stringify(AppStorage.originals) + JSON.stringify({ ...localStorage });
+            const before = snapshot();
+            const read = () => ({
+                winner: document.getElementById('monthly-category-winner').textContent,
+                rows: [...document.querySelectorAll('#monthly-category-table tbody tr')].map(r => [...r.cells].map(c => c.textContent)),
+                injected: !!document.querySelector('#monthly-category-table b'),
+                pieces: document.getElementById('monthly-pieces').textContent, sales: document.getElementById('monthly-sales').textContent
+            });
+            const select = document.getElementById('report-month-select');
+            const show = async value => { select.value = value; await app.updateSelectedMonthly(); return read(); };
+            const month = MonthlyArchive.monthOf(sales[0]);
+            const previous = await show(MonthlyArchive.monthOf(sales[4]));
+            const empty = await show('2001-01');
+            const current = await show(month);
+            // Una lectura fallida no debe dejar a la vista los datos de otro mes.
+            const original = ReportService.getMonthlySales;
+            ReportService.getMonthlySales = () => { throw new Error('prueba'); };
+            const failed = await show(month);
+            ReportService.getMonthlySales = original;
+            await show(month);
+            return { previous, empty, current, failed, unchanged: before === snapshot(), chart: window.myChartCategoriasMes?.data.datasets[0].data };
+        });
+        // Aretes 6+2-3 devueltas = 5; Anillos 5-1 gratis = 4; Collares = 4.
+        assert.equal(result.current.winner, 'Lo más vendido: Aretes, con 5 piezas');
+        assert.deepEqual(result.current.rows.map(r => r.slice(0, 2)), [['Aretes', '5'], ['Collares', '4'], ['Anillos', '4'], ['Ya no está en inventario', '1'], ['Total', '14']]);
+        assert.equal(result.current.rows[0][4], 'Aretes <b>luna</b> (3)');
+        assert.equal(result.current.injected, false);
+        assert.equal(result.current.pieces, '14');
+        assert.equal(result.current.rows.at(-1)[3].replace(/,/g, ''), result.current.sales.replace(/,/g, ''));
+        assert.equal(result.previous.winner, 'Lo más vendido: Collares, con 30 piezas');
+        assert.equal(result.empty.winner, 'Sin ventas en este mes.');
+        assert.equal(result.failed.winner, '—'); assert.equal(result.failed.rows.length, 0);
+        assert.equal(result.unchanged, true);
+        if (process.env.POS_CHART_JS) assert.deepEqual(result.chart, [5, 4, 4, 1]);
+        assert.deepEqual(errors, []);
+        if (process.env.POS_SHOT) {
+            for (const [name, width] of [['pc', 1366], ['movil', 390]]) {
+                await page.setViewportSize({ width, height: 900 });
+                await page.evaluate(async () => {
+                    document.querySelectorAll('.login-screen, #login-screen').forEach(e => e.classList.add('hidden'));
+                    app.showApp?.(); app.switchSection('reports'); app.switchReportTab('mes'); await app.updateSelectedMonthly();
+                });
+                await page.waitForTimeout(1200);
+                await page.locator('#monthly-category-section').screenshot({ path: `${process.env.POS_SHOT}-${name}.png` });
+            }
+        }
+        console.log('PASS: monthly category ranking nets returns, skips cancellations and free pieces, matches the monthly totals, isolates months, escapes names, clears on failure and changes no stored record');
+    } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

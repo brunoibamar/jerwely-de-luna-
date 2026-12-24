@@ -171,6 +171,53 @@ class ReportService {
         };
     }
 
+    // Piezas netas (menos devoluciones) por categoría para las ventas dadas.
+    // Sólo lee: no guarda nada. Las devoluciones se descuentan de la venta
+    // original, igual que en summarizeSales, para que los totales coincidan.
+    static getCategoryRanking(sales = []) {
+        const valid = (Array.isArray(sales) ? sales : []).filter(s => s && s.status !== 'canceled');
+        const productMap = this._getProductMap();
+        const categories = new Map();
+        const add = (item, pieces, amount) => {
+            // La venta no guarda la categoría: se toma del inventario actual.
+            const product = productMap.get(item.barcode);
+            const name = product ? (product.category || 'Otros') : 'Ya no está en inventario';
+            if (!categories.has(name)) categories.set(name, { category: name, pieces: 0, amount: 0, products: new Map() });
+            const row = categories.get(name);
+            row.pieces += pieces;
+            row.amount += amount;
+            const key = item.barcode || item.description;
+            const entry = row.products.get(key) || { description: item.description || product?.description || String(key), pieces: 0 };
+            entry.pieces += pieces;
+            row.products.set(key, entry);
+        };
+        this._getSalesLines(valid).forEach(item =>
+            add(item, (item.quantity || 0) - (item.buenFinFreeQty || 0), item.amount || 0));
+
+        const saleIds = new Set(valid.map(s => s.id));
+        const returns = this.archiveView?.returns || (typeof Returns !== 'undefined' ? Returns.getAll() : []);
+        let unassignedRefund = 0;
+        returns.filter(r => r && r.saleId != null && saleIds.has(r.saleId)).forEach(r => {
+            let assigned = 0;
+            (r.items || []).forEach(item => {
+                add(item, -(item.quantity || 0), -(item.amount || 0));
+                assigned += item.amount || 0;
+            });
+            unassignedRefund += (r.refundAmount || 0) - assigned;
+        });
+
+        const rows = [...categories.values()].map(({ products, ...row }) => ({
+            ...row,
+            topProduct: [...products.values()].sort((a, b) => b.pieces - a.pieces)[0]
+        })).sort((a, b) => b.pieces - a.pieces || b.amount - a.amount);
+        return {
+            categories: rows,
+            totalPieces: rows.reduce((sum, r) => sum + r.pieces, 0),
+            totalAmount: rows.reduce((sum, r) => sum + r.amount, 0) - unassignedRefund,
+            unassignedRefund
+        };
+    }
+
     // Top N productos más vendidos por unidades.
     static getTopProducts(limit = 5) {
         const sales = this.getHistoricalSales();

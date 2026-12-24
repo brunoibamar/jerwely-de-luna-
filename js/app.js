@@ -3697,11 +3697,16 @@ class App {
             for (const id of ['sales', 'transactions', 'pieces', 'profit', 'margin', 'best-month', 'best-month-value']) {
                 const el = document.getElementById(`${prefix}-${id}`); if (el) el.textContent = '—';
             }
-            for (const suffix of ['financial', 'volume', 'top-products']) {
+            for (const suffix of ['financial', 'volume', 'top-products', 'categories']) {
                 const canvas = document.getElementById(`${prefix}-${suffix}-chart`);
                 if (canvas && typeof Chart !== 'undefined') Chart.getChart(canvas)?.destroy();
             }
-            if (prefix === 'monthly') document.getElementById('report-month-products').textContent = '';
+            if (prefix === 'monthly') {
+                document.getElementById('report-month-products').textContent = '';
+                document.getElementById('monthly-category-winner').textContent = '—';
+                document.getElementById('monthly-category-table').replaceChildren();
+                document.getElementById('monthly-categories-container').classList.add('hidden');
+            }
         };
         clear();
         try {
@@ -3742,10 +3747,40 @@ class App {
             this._updatePeriodSummary({ sales: 'monthly-sales', transactions: 'monthly-transactions', profit: 'monthly-profit', margin: 'monthly-margin', pieces: 'monthly-pieces' }, ReportService.summarizeSales(sales));
             this._updateBestMonthCard('monthly-best-month', 'monthly-best-month-value', date.getFullYear());
             this.renderMonthlyFinancialChart(); this.renderMonthlyVolumeChart();
+            this.renderMonthlyCategories(sales);
             const products = ReportService.getTopProducts(5);
             this._renderVolumeChart(document.getElementById('monthly-top-products-container'), 'monthly-top-products-chart', 'myChartProductosMes', products.map(p => p.description), products.map(p => p.quantity));
             document.getElementById('report-month-products').textContent = 'Productos más vendidos por piezas antes de devoluciones: ' + (products.map(p => `${p.description}: ${p.quantity}`).join('; ') || 'Sin ventas.');
         }, 'monthly');
+    }
+
+    // Qué tipo de artículo se vendió más en el mes elegido (sólo consulta).
+    renderMonthlyCategories(sales) {
+        const { categories, totalPieces, totalAmount, unassignedRefund } = ReportService.getCategoryRanking(sales);
+        const winner = document.getElementById('monthly-category-winner');
+        const table = document.getElementById('monthly-category-table');
+        const chart = document.getElementById('monthly-categories-container');
+        const best = categories[0]?.pieces || 0;
+        chart.classList.toggle('hidden', best <= 0);
+        table.replaceChildren();
+        if (!categories.length) { winner.textContent = 'Sin ventas en este mes.'; return; }
+
+        const leaders = categories.filter(c => c.pieces === best).map(c => c.category);
+        winner.textContent = best <= 0 ? 'Todas las piezas de este mes fueron devueltas.'
+            : leaders.length > 1 ? `Empate: ${leaders.join(' y ')}, con ${best} piezas cada uno`
+            : `Lo más vendido: ${leaders[0]}, con ${best} ${best === 1 ? 'pieza' : 'piezas'}`;
+
+        const money = value => MonthlyArchiveView.money(value);
+        const rows = categories.map(c => [
+            c.category, c.pieces, totalPieces > 0 ? `${(c.pieces / totalPieces * 100).toFixed(1)}%` : '—', money(c.amount),
+            c.topProduct?.pieces > 0 ? `${c.topProduct.description} (${c.topProduct.pieces})` : '—'
+        ]);
+        if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', money(-unassignedRefund), '—']);
+        rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', money(totalAmount), '']);
+        table.appendChild(MonthlyArchiveView.table(['Categoría', 'Piezas', '% del mes', 'Importe', 'Producto más vendido'], rows,
+            'Piezas e importes con devoluciones ya descontadas; no incluye ventas canceladas. Se usa la categoría que cada producto tiene hoy en el inventario.'));
+
+        if (best > 0) this._renderVolumeChart(chart, 'monthly-categories-chart', 'myChartCategoriasMes', categories.map(c => c.category), categories.map(c => c.pieces));
     }
 
     updateHistoricalAnnual() {
