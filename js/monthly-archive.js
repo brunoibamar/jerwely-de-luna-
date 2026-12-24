@@ -167,8 +167,9 @@ class MonthlyArchive {
     }
 
     // Lee índice y sólo los archivos solicitados. No importa datos al navegador.
+    // year = null reúne todos los meses con fecha.
     static async readPeriod(year, month = null) {
-        if (!Number.isInteger(year) || year < 1900 || year > 9999 || (month !== null && (!Number.isInteger(month) || month < 1 || month > 12))) throw new Error('Seleccione un período válido.');
+        if (!(year === null && month === null) && (!Number.isInteger(year) || year < 1900 || year > 9999 || (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)))) throw new Error('Seleccione un período válido.');
         const handle = await AutoBackup._loadHandle();
         if (handle?.kind !== 'directory' || await AutoBackup._permission(handle) !== 'granted') throw new Error('Elija la carpeta de respaldos o reactive su permiso.');
         const pointer = await this.loadPointer(handle);
@@ -183,8 +184,8 @@ class MonthlyArchive {
         };
         const index = await checked(pointer.index);
         if (index.type !== 'jdl-month-index' || index.version !== 1 || index.generation !== pointer.generation || index.businessId !== Business.getCurrentBusinessId() || index.deviceId !== Device.getId() || !Array.isArray(index.months)) throw new Error('La carpeta no corresponde a este negocio y dispositivo.');
-        const prefix = `${year}-${month === null ? '' : String(month).padStart(2, '0')}`;
-        const entries = index.months.filter(entry => month === null ? entry.month.startsWith(prefix) : entry.month === prefix);
+        const prefix = year === null ? '' : `${year}-${month === null ? '' : String(month).padStart(2, '0')}`;
+        const entries = index.months.filter(entry => month === null ? /^\d{4}-/.test(entry.month) && entry.month.startsWith(prefix) : entry.month === prefix);
         if (this.state().months.some(m => (month === null ? m.startsWith(prefix) : m === prefix) && !entries.some(e => e.month === m))) throw new Error('Falta un mes archivado. No se mostrará un reporte incompleto.');
         const periods = [];
         for (const entry of entries) {

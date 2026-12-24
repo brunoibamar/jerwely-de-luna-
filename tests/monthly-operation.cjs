@@ -64,6 +64,8 @@ const { chromium } = require('playwright');
             document.getElementById('year-selector').value = String(now.getFullYear());
             await app.updateHistoricalAnnual();
             const yearlyCard = document.getElementById('annual-sales').textContent;
+            await app.updateAllTimeReport();
+            const allTime = [document.getElementById('all-sales').textContent, document.querySelectorAll('#all-months > li').length];
             // El puntero portable funciona aunque se pierda la referencia local.
             await AutoBackup._dbOp('readwrite', s => s.delete(MonthlyArchive.pointerKey));
             const portable = await MonthlyArchive.readPeriod(old.getFullYear(), old.getMonth() + 1);
@@ -84,7 +86,7 @@ const { chromium } = require('playwright');
             const permission = await AutoBackup.save('venta');
             mode = 'ok';
             const retried = await AutoBackup.save('venta');
-            return { saved, onlyMonth, net, activeKept, fullRaw,
+            return { allTime, saved, onlyMonth, net, activeKept, fullRaw,
                 allIds: after.complete.historicalSales.map(s => s.id), monthlyCard, localAfterReport, yearlyCard,
                 portable: portable.sales.map(s => s.id), failureMessage, failedCard, rejected, disk, permission, retried,
                 inventoryUnchanged: inventory === AppStorage.getItem(Inventory.storageKey), originalsUnchanged: originals === JSON.stringify(AppStorage.originals),
@@ -96,6 +98,8 @@ const { chromium } = require('playwright');
         assert.deepEqual(result.allIds, ['PAST', 'CURRENT', 'NEXT']);
         assert.equal(result.monthlyCard, '$100.00'); assert.deepEqual(result.localAfterReport, ['CURRENT', 'NEXT']);
         assert.equal(result.yearlyCard, new Date().getMonth() === 0 ? '$250.00' : '$350.00');
+        // Incluye el mes archivado (120 - 20) y los registros locales (200 + 50).
+        assert.deepEqual(result.allTime, ['$350.00', 2]);
         assert.deepEqual(result.portable, ['PAST']); assert.equal(result.failedCard, '—');
         assert.match(result.failureMessage, /no disponible/); assert.equal(result.rejected, true);
         assert.equal(result.disk, false); assert.equal(result.permission, false); assert.equal(result.retried, true);

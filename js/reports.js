@@ -151,7 +151,7 @@ class ReportService {
 
         lines.forEach(item => {
             const product = productMap.get(item.barcode);
-            const category = (product && product.category) || 'Otros';
+            const category = this.resolveCategory(product, item.description);
             if (!byCategory[category]) {
                 byCategory[category] = { category, pieces: 0, revenue: 0, sales: 0 };
             }
@@ -171,6 +171,26 @@ class ReportService {
         };
     }
 
+    // "Collares", "collar" y "COLLAR " se comparan como la misma palabra.
+    static _plainName(text) {
+        return String(text || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+            .split(/[^a-z0-9]+/).filter(Boolean).map(word => word.replace(/([rn])es$/, '$1').replace(/s$/, '')).join(' ');
+    }
+
+    // Categoría para reportes: la del inventario. Si el producto quedó en
+    // "Otros" (valor inicial al darlo de alta) o ya no existe, se usa su nombre
+    // cuando empieza como una categoría conocida. No modifica el inventario.
+    static resolveCategory(product, description) {
+        const saved = product ? (product.category || 'Otros') : null;
+        if (saved && saved !== 'Otros') return saved;
+        const name = this._plainName(product?.description || description);
+        const match = Inventory.productCategories.filter(c => c !== 'Otros')
+            .map(category => ({ category, plain: this._plainName(category) }))
+            .filter(c => name === c.plain || name.startsWith(c.plain + ' '))
+            .sort((a, b) => b.plain.length - a.plain.length)[0];
+        return match ? match.category : (saved || 'Ya no está en inventario');
+    }
+
     // Piezas netas (menos devoluciones) por categoría para las ventas dadas.
     // Sólo lee: no guarda nada. Las devoluciones se descuentan de la venta
     // original, igual que en summarizeSales, para que los totales coincidan.
@@ -181,12 +201,14 @@ class ReportService {
         const add = (item, pieces, amount) => {
             // La venta no guarda la categoría: se toma del inventario actual.
             const product = productMap.get(item.barcode);
-            const name = product ? (product.category || 'Otros') : 'Ya no está en inventario';
-            if (!categories.has(name)) categories.set(name, { category: name, pieces: 0, amount: 0, products: new Map() });
+            const name = this.resolveCategory(product, item.description);
+            if (!categories.has(name)) categories.set(name, { category: name, pieces: 0, amount: 0, prices: [], products: new Map() });
             const row = categories.get(name);
             row.pieces += pieces;
             row.amount += amount;
-            const key = item.barcode || item.description;
+            if (pieces > 0 && Number.isFinite(item.price)) row.prices.push(item.price);
+            // Por nombre: varios códigos pueden llamarse igual (p. ej. "Collar").
+            const key = this._plainName(item.description) || item.barcode;
             const entry = row.products.get(key) || { description: item.description || product?.description || String(key), pieces: 0 };
             entry.pieces += pieces;
             row.products.set(key, entry);
@@ -206,8 +228,10 @@ class ReportService {
             unassignedRefund += (r.refundAmount || 0) - assigned;
         });
 
-        const rows = [...categories.values()].map(({ products, ...row }) => ({
+        const rows = [...categories.values()].map(({ products, prices, ...row }) => ({
             ...row,
+            minPrice: prices.length ? prices.reduce((a, b) => Math.min(a, b)) : null,
+            maxPrice: prices.length ? prices.reduce((a, b) => Math.max(a, b)) : null,
             topProduct: [...products.values()].sort((a, b) => b.pieces - a.pieces)[0]
         })).sort((a, b) => b.pieces - a.pieces || b.amount - a.amount);
         return {

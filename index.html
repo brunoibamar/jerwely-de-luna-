@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jewerly De Luna - Punto de Venta</title>
-    <link rel="stylesheet" href="css/styles.css?v=20261224-categories2">
+    <link rel="stylesheet" href="css/styles.css?v=20261224-history1">
     <link rel="stylesheet" href="css/login-premium.css?v=20261118-login1">
 </head>
     <body>
@@ -755,6 +755,7 @@
                          <button type="button" class="reports-tab-btn" data-report-tab="semana">Semana</button>
                          <button type="button" class="reports-tab-btn" data-report-tab="mes">Mes</button>
                          <button type="button" class="reports-tab-btn" data-report-tab="anio">Año</button>
+                         <button type="button" class="reports-tab-btn" data-report-tab="todo">Desde el inicio</button>
                      </div>
 
                      <!-- ========== Pestaña DÍA (sin cambios) ========== -->
@@ -894,11 +895,11 @@
                               <button type="button" id="report-month-load" class="btn btn-outline">Consultar mes</button>
                           </div>
                           <p id="report-month-status" class="volume-help-text-small" role="status" aria-live="polite"></p>
-                          <div class="admin-only" id="monthly-category-section">
+                          <div class="admin-only month-rank-section" id="monthly-category-section">
                               <h3 class="section-title">Ventas del mes por categoría</h3>
                               <div id="monthly-category-winner" class="month-rank-winner"></div>
                               <ul id="monthly-category-bars" class="month-rank-bars" aria-label="Piezas vendidas en el mes por categoría"></ul>
-                              <div id="monthly-category-table" class="archive-view"></div>
+                              <div id="monthly-category-table" class="archive-view month-rank-table"></div>
                           </div>
                           <p id="report-month-products" class="volume-help-text-small"></p>
                           <div id="monthly-top-products-container" class="chart-container admin-only" aria-label="Productos más vendidos del mes"><canvas id="monthly-top-products-chart"></canvas></div>
@@ -1008,6 +1009,39 @@
                                <div class="chart-container" id="annual-volume-chart-container">
                                    <canvas id="annual-volume-chart" width="600" height="300"></canvas>
                                </div>
+                          </div>
+                      </div>
+
+                      <!-- ========== Pestaña DESDE EL INICIO ========== -->
+                      <div class="report-tab-content hidden admin-only" data-report-tab="todo">
+                          <p id="report-all-status" class="volume-help-text-small" role="status" aria-live="polite"></p>
+                          <div class="reports-container" style="margin-bottom: 32px;">
+                              <div class="report-card">
+                                  <h3>Primera venta registrada</h3>
+                                  <p class="report-value" id="all-since">—</p>
+                              </div>
+                              <div class="report-card">
+                                  <h3>Total vendido</h3>
+                                  <p class="report-value" id="all-sales">—</p>
+                              </div>
+                              <div class="report-card">
+                                  <h3>Ventas realizadas</h3>
+                                  <p class="report-value" id="all-transactions">—</p>
+                              </div>
+                              <div class="report-card">
+                                  <h3>Piezas vendidas</h3>
+                                  <p class="report-value" id="all-pieces">—</p>
+                              </div>
+                          </div>
+                          <div class="month-rank-section">
+                              <h3 class="section-title">Ventas por categoría desde el inicio</h3>
+                              <div id="all-category-winner" class="month-rank-winner"></div>
+                              <ul id="all-category-bars" class="month-rank-bars" aria-label="Ventas por categoría desde el inicio"></ul>
+                              <div id="all-category-table" class="archive-view month-rank-table"></div>
+                          </div>
+                          <div class="month-rank-section">
+                              <h3 class="section-title">Ventas mes por mes</h3>
+                              <ul id="all-months" class="month-rank-bars" aria-label="Ventas de cada mes"></ul>
                           </div>
                       </div>
 
@@ -1419,15 +1453,15 @@
      <script src="js/inventory.js?v=20261118-access1"></script>
      <script src="js/vip.js?v=20261104-history1"></script>
      <script src="js/cut.js?v=20261104-history1"></script>
-     <script src="js/reports.js?v=20261224-categories1"></script>
+     <script src="js/reports.js?v=20261224-history1"></script>
      <script src="js/print.js?v=20261104-history1"></script>
      <script src="js/backup.js?v=20261104-history1"></script>
-     <script src="js/monthly-archive.js?v=20261104-history1"></script>
+     <script src="js/monthly-archive.js?v=20261224-history1"></script>
      <script src="js/monthly-archive-view.js?v=20261104-history1"></script>
      <script src="js/returns.js?v=20261104-history1"></script>
       <script src="js/guarantee.js?v=20261104-history1"></script>
       <script src="js/telegram-notify.js?v=20261104-history1"></script>
       <script src="js/guest-admin.js?v=20261118-resumed-access1"></script>
-      <script src="js/app.js?v=20261224-categories2"></script>
+      <script src="js/app.js?v=20261224-history1"></script>
 </body>
 </html>

@@ -3691,7 +3691,7 @@ class App {
         this._reportRequests ||= {};
         const request = (this._reportRequests[prefix] || 0) + 1;
         this._reportRequests[prefix] = request;
-        const status = document.getElementById(prefix === 'monthly' ? 'report-month-status' : 'report-year-status');
+        const status = document.getElementById({ monthly: 'report-month-status', all: 'report-all-status' }[prefix] || 'report-year-status');
         if (status) status.textContent = 'Consultando período…';
         const clear = () => {
             for (const id of ['sales', 'transactions', 'pieces', 'profit', 'margin', 'best-month', 'best-month-value']) {
@@ -3701,27 +3701,24 @@ class App {
                 const canvas = document.getElementById(`${prefix}-${suffix}-chart`);
                 if (canvas && typeof Chart !== 'undefined') Chart.getChart(canvas)?.destroy();
             }
-            if (prefix === 'monthly') {
-                document.getElementById('report-month-products').textContent = '';
-                document.getElementById('monthly-category-winner').replaceChildren();
-                document.getElementById('monthly-category-table').replaceChildren();
-                document.getElementById('monthly-category-bars').replaceChildren();
-            }
+            if (prefix === 'monthly') document.getElementById('report-month-products').textContent = '';
+            for (const part of ['category-winner', 'category-bars', 'category-table', 'months']) document.getElementById(`${prefix}-${part}`)?.replaceChildren();
         };
         clear();
         try {
             const now = new Date();
             const active = month !== null && year === now.getFullYear() && month === now.getMonth() + 1;
             const state = MonthlyArchive.state();
-            const key = `${year}-${month === null ? '' : String(month).padStart(2, '0')}`;
+            const key = year === null ? '' : `${year}-${month === null ? '' : String(month).padStart(2, '0')}`;
             const needsArchive = state.months.some(m => month === null ? m.startsWith(key) : m === key);
             const handle = await AutoBackup._loadHandle();
             let archived = null;
-            if (!active && (needsArchive || handle?.kind === 'directory')) archived = await MonthlyArchive.readPeriod(year, month);
+            // Todo el historial: si no hay meses archivados, el navegador ya lo tiene completo.
+            if (!active && (needsArchive || (year !== null && handle?.kind === 'directory'))) archived = await MonthlyArchive.readPeriod(year, month);
             const local = SaleService.getHistoricalSales();
             const inPeriod = sale => {
                 const m = MonthlyArchive.monthOf(sale);
-                return month === null ? m.startsWith(key) : m === key;
+                return month === null ? /^\d{4}-/.test(m) && m.startsWith(key) : m === key;
             };
             const sales = MonthlyArchive.mergeRecords(archived?.sales || [], local.filter(inPeriod));
             const returns = MonthlyArchive.mergeRecords(archived?.returns || [], Returns.getAll());
@@ -3747,24 +3744,44 @@ class App {
             this._updatePeriodSummary({ sales: 'monthly-sales', transactions: 'monthly-transactions', profit: 'monthly-profit', margin: 'monthly-margin', pieces: 'monthly-pieces' }, ReportService.summarizeSales(sales));
             this._updateBestMonthCard('monthly-best-month', 'monthly-best-month-value', date.getFullYear());
             this.renderMonthlyFinancialChart(); this.renderMonthlyVolumeChart();
-            this.renderMonthlyCategories(sales);
+            this.renderCategoryRanking('monthly', sales, 'en el mes');
             const products = ReportService.getTopProducts(5);
             this._renderVolumeChart(document.getElementById('monthly-top-products-container'), 'monthly-top-products-chart', 'myChartProductosMes', products.map(p => p.description), products.map(p => p.quantity));
             document.getElementById('report-month-products').textContent = 'Productos más vendidos por piezas antes de devoluciones: ' + (products.map(p => `${p.description}: ${p.quantity}`).join('; ') || 'Sin ventas.');
         }, 'monthly');
     }
 
-    // Qué tipo de artículo se vendió más en el mes elegido (sólo consulta).
-    renderMonthlyCategories(sales) {
-        const { categories, totalPieces, totalAmount, unassignedRefund } = ReportService.getCategoryRanking(sales);
-        const winner = document.getElementById('monthly-category-winner');
-        const bars = document.getElementById('monthly-category-bars');
-        const table = document.getElementById('monthly-category-table');
+    // Fila con barra en HTML: se ve igual sin internet y el valor siempre está escrito.
+    _rankRow({ name, notes, ratio, value, details, best }) {
         const node = (tag, text, className) => MonthlyArchiveView.node(tag, text, className);
+        const row = node('li', undefined, 'month-rank-row' + (best ? ' is-best' : ''));
+        const text = node('div', undefined, 'month-rank-text');
+        text.appendChild(node('span', name, 'month-rank-category'));
+        for (const note of notes) text.appendChild(node('span', note, 'month-rank-product'));
+        const track = node('div', undefined, 'month-rank-track');
+        const fill = node('div', undefined, 'month-rank-fill');
+        fill.style.width = `${Math.max(0, ratio * 100)}%`;
+        track.setAttribute('aria-hidden', 'true'); track.appendChild(fill);
+        const amounts = node('div', undefined, 'month-rank-value');
+        amounts.appendChild(node('strong', value));
+        for (const detail of details) amounts.appendChild(node('span', detail));
+        row.append(text, track, amounts);
+        return row;
+    }
+
+    // Piezas, dinero y precio por categoría para las ventas dadas (sólo consulta).
+    renderCategoryRanking(prefix, sales, period) {
+        const { categories, totalPieces, totalAmount, unassignedRefund } = ReportService.getCategoryRanking(sales);
+        const winner = document.getElementById(`${prefix}-category-winner`);
+        const bars = document.getElementById(`${prefix}-category-bars`);
+        const table = document.getElementById(`${prefix}-category-table`);
+        const node = (tag, text, className) => MonthlyArchiveView.node(tag, text, className);
+        const money = value => MonthlyArchiveView.money(value);
         const count = n => `${n} ${n === 1 ? 'pieza' : 'piezas'}`;
         const share = n => totalPieces > 0 ? `${Math.round(n / totalPieces * 100)}%` : '—';
+        const price = c => c.minPrice === null ? '—' : c.minPrice === c.maxPrice ? money(c.minPrice) : `${money(c.minPrice)} a ${money(c.maxPrice)}`;
         winner.replaceChildren(); bars.replaceChildren(); table.replaceChildren();
-        if (!categories.length) { winner.appendChild(node('p', 'Sin ventas en este mes.', 'month-rank-note')); return; }
+        if (!categories.length) { winner.appendChild(node('p', `Sin ventas ${period}.`, 'month-rank-note')); return; }
 
         const best = categories[0].pieces;
         const leaders = best > 0 ? categories.filter(c => c.pieces === best) : [];
@@ -3772,35 +3789,62 @@ class App {
             winner.append(
                 node('span', leaders.length > 1 ? 'Empate en lo más vendido' : 'Lo más vendido', 'month-rank-label'),
                 node('strong', leaders.map(c => c.category).join(' y '), 'month-rank-name'),
-                node('span', leaders.length > 1 ? `${count(best)} cada categoría` : `${count(best)} de ${totalPieces} vendidas en el mes (${share(best)})`, 'month-rank-note'));
-        } else winner.appendChild(node('p', 'Todas las piezas de este mes fueron devueltas.', 'month-rank-note'));
+                node('span', leaders.length > 1 ? `${count(best)} cada categoría` : `${count(best)} de ${totalPieces} vendidas ${period} (${share(best)}) · ${money(leaders[0].amount)}`, 'month-rank-note'));
+        } else winner.appendChild(node('p', 'Todas las piezas vendidas fueron devueltas.', 'month-rank-note'));
 
-        // Barras en HTML: se ven igual sin internet y el valor siempre está escrito.
         if (leaders.length) for (const c of categories) {
-            const row = node('li', undefined, 'month-rank-row' + (c.pieces === best ? ' is-best' : ''));
-            const text = node('div', undefined, 'month-rank-text');
-            text.appendChild(node('span', c.category, 'month-rank-category'));
-            if (c.topProduct?.pieces > 0) text.appendChild(node('span', `Más pedido: ${c.topProduct.description}`, 'month-rank-product'));
-            const track = node('div', undefined, 'month-rank-track');
-            const fill = node('div', undefined, 'month-rank-fill');
-            fill.style.width = `${Math.max(0, c.pieces / best * 100)}%`;
-            track.setAttribute('aria-hidden', 'true'); track.appendChild(fill);
-            const value = node('div', undefined, 'month-rank-value');
-            value.append(node('strong', count(c.pieces)), node('span', share(c.pieces)));
-            row.append(text, track, value); bars.appendChild(row);
+            const notes = [];
+            if (c.minPrice !== null) notes.push(`Precio: ${price(c)}`);
+            // Con nombres básicos ("Collar") repetir el producto no aporta nada.
+            if (c.topProduct?.pieces > 0 && ReportService._plainName(c.topProduct.description) !== ReportService._plainName(c.category)) notes.push(`Más vendido: ${c.topProduct.description}`);
+            bars.appendChild(this._rankRow({ name: c.category, notes, ratio: c.pieces / best, value: `${count(c.pieces)} · ${share(c.pieces)}`, details: [money(c.amount)], best: c.pieces === best }));
         }
 
-        const money = value => MonthlyArchiveView.money(value);
         const rows = categories.map(c => [
-            c.category, c.pieces, totalPieces > 0 ? `${(c.pieces / totalPieces * 100).toFixed(1)}%` : '—', money(c.amount),
+            c.category, c.pieces, totalPieces > 0 ? `${(c.pieces / totalPieces * 100).toFixed(1)}%` : '—', price(c), money(c.amount),
             c.topProduct?.pieces > 0 ? `${c.topProduct.description} (${c.topProduct.pieces})` : '—'
         ]);
-        if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', money(-unassignedRefund), '—']);
-        rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', money(totalAmount), '']);
+        if (Math.abs(unassignedRefund) >= 0.01) rows.push(['Devoluciones sin detalle de producto', '—', '—', '—', money(-unassignedRefund), '—']);
+        rows.push(['Total', totalPieces, totalPieces > 0 ? '100%' : '—', '', money(totalAmount), '']);
         const detail = node('details');
-        detail.append(node('summary', 'Ver importes y detalle'), MonthlyArchiveView.table(['Categoría', 'Piezas', '% del mes', 'Importe', 'Producto más vendido'], rows,
-            'Piezas e importes con devoluciones ya descontadas; no incluye ventas canceladas. Se usa la categoría que cada producto tiene hoy en el inventario.'));
+        detail.append(node('summary', 'Ver tabla completa'), MonthlyArchiveView.table(['Categoría', 'Piezas', '% de piezas', 'Precio por pieza', 'Dinero vendido', 'Producto más vendido'], rows,
+            'Piezas y dinero con devoluciones ya descontadas; no incluye ventas canceladas. El precio es el cobrado en cada venta. Se usa la categoría actual del inventario; si es “Otros” o el producto ya no existe, se toma del nombre cuando coincide.'));
         table.appendChild(detail);
+    }
+
+    // Todo lo registrado desde la primera venta, incluidos los meses archivados.
+    updateAllTimeReport() {
+        return this.loadReportPeriod(null, null, () => {
+            const sales = ReportService.getHistoricalSales();
+            const returns = ReportService.archiveView.returns;
+            const total = MonthlyArchive.summarize(sales, returns);
+            const money = value => MonthlyArchiveView.money(value);
+            const set = (id, value) => { document.getElementById(id).textContent = value; };
+            const dates = sales.map(s => new Date(s.date).getTime()).sort((a, b) => a - b);
+            set('all-since', dates.length ? new Date(dates[0]).toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Sin ventas');
+            set('all-sales', money(total.net)); set('all-transactions', total.transactions); set('all-pieces', total.pieces);
+            this.renderCategoryRanking('all', sales, 'desde el inicio');
+
+            const groups = new Map();
+            for (const sale of sales) {
+                const month = MonthlyArchive.monthOf(sale);
+                if (!groups.has(month)) groups.set(month, []);
+                groups.get(month).push(sale);
+            }
+            const months = [...groups].sort(([a], [b]) => b.localeCompare(a)).map(([month, list]) => ({
+                month, ...MonthlyArchive.summarize(list, returns), top: ReportService.getCategoryRanking(list).categories[0]
+            }));
+            const best = Math.max(0, ...months.map(m => m.net));
+            document.getElementById('all-months').replaceChildren(...months.map(m => {
+                const name = new Date(Number(m.month.slice(0, 4)), Number(m.month.slice(5)) - 1, 1).toLocaleDateString('es-MX', { month: 'long', year: 'numeric' });
+                return this._rankRow({
+                    name: name.charAt(0).toUpperCase() + name.slice(1),
+                    notes: m.top?.pieces > 0 ? [`Lo más vendido: ${m.top.category}`] : [],
+                    ratio: best > 0 ? m.net / best : 0, value: money(m.net),
+                    details: [`${m.transactions} ${m.transactions === 1 ? 'venta' : 'ventas'} · ${m.pieces} pzas`], best: best > 0 && m.net === best
+                });
+            }));
+        }, 'all');
     }
 
     updateHistoricalAnnual() {
@@ -3814,6 +3858,8 @@ class App {
         tabs.forEach(t => {
             t.classList.toggle('hidden', t.dataset.reportTab !== tab);
         });
+        // La pestaña "Desde el inicio" ya muestra este acumulado.
+        document.getElementById('category-breakdown-section')?.classList.toggle('hidden', tab === 'todo');
         const btns = document.querySelectorAll('.reports-tab-btn');
         btns.forEach(b => {
             b.classList.toggle('active', b.dataset.reportTab === tab);
@@ -3947,6 +3993,8 @@ class App {
                     if (tab === 'anio') {
                         this.populateYearSelector();
                         this.updateHistoricalAnnual();
+                    } else if (tab === 'todo') {
+                        this.updateAllTimeReport();
                     } else if (tab === 'dia') {
                         this.renderDailyFinancialChart();
                         this.renderDailyVolumeChart();
