@@ -53,25 +53,46 @@ const { chromium } = require('playwright');
                 SaleService.save(sales); SaleService.saveHistorical(sales);
             });
             document.querySelectorAll('.login-screen, #login-screen, .modal-overlay').forEach(e => e.classList.add('hidden'));
-            app.showApp?.(); app.switchSection('inventory');
+            app.showApp?.(); document.querySelector('.nav-item[data-section="inventory"]').click();
             window.snap = () => JSON.stringify([...AppStorage.records]) + JSON.stringify({ ...localStorage });
             return window.snap();
         });
+        const gridTop = () => page.evaluate(() => document.getElementById('inventory-grid').getBoundingClientRect().top);
+        const top = await gridTop();
+        const shot = async name => { if (process.env.POS_SHOT) {
+            await page.evaluate(() => document.querySelectorAll('.toast').forEach(e => e.remove()));
+            await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.POS_SHOT}-${name}.png` });
+        } };
+        await shot('cerrada');
         await page.click('#purchase-suggestions-btn');
         await page.waitForSelector('.suggest-headline');
         assert.equal(await page.locator('.suggest-headline').textContent(), 'Compra primero: Aretes y Collares.');
         assert.equal(await page.evaluate(() => window.snap()), before);
-        if (process.env.POS_SHOT) for (const [name, width] of [['pc', 1366], ['movil', 390]]) {
-            await page.setViewportSize({ width, height: 900 });
-            await page.evaluate(() => document.querySelectorAll('.toast, #toast-container').forEach(e => e.remove()));
-            await page.waitForTimeout(400);
-            await page.screenshot({ path: `${process.env.POS_SHOT}-${name}.png`, fullPage: true });
-        }
+        assert.equal(await gridTop(), top); // flota: no mueve el inventario
+        await page.keyboard.press('Escape');
+        assert.equal(await page.locator('#purchase-suggestions-panel').isVisible(), false);
+        await page.click('#purchase-suggestions-btn');
+        await page.waitForSelector('.suggest-headline');
+        await page.click('#inventory-search');
+        assert.equal(await page.locator('#purchase-suggestions-panel').isVisible(), false);
+        await page.click('#purchase-suggestions-btn');
+        await page.waitForSelector('.suggest-headline');
+        await shot('abierta');
+        await page.setViewportSize({ width: 390, height: 900 });
+        const box = await page.locator('#purchase-suggestions-panel').boundingBox();
+        assert.ok(box.x >= 0 && box.x + box.width <= 390);
+        await shot('movil');
         await page.setViewportSize({ width: 1366, height: 900 });
+        await page.evaluate(() => app.switchSection('sales'));
+        assert.equal(await page.locator('#purchase-suggestions-btn').isVisible(), false); // nunca en Ventas
         const records = () => page.evaluate(() => JSON.stringify([Inventory.getAll(), SaleService.getHistoricalSales()]));
         const data = await records();
-        await page.click('#purchase-suggestions-off');
-        await page.waitForSelector('#purchase-suggestions-btn', { state: 'hidden' });
+        await page.evaluate(() => app.switchSection('settings'));
+        await page.locator('#purchase-suggestions-active').uncheck();
+        await page.locator('#purchase-suggestions-active').scrollIntoViewIfNeeded();
+        await shot('config');
+        await page.locator('#save-settings-btn').click();
+        await page.waitForFunction(() => !PurchaseSuggestions.isEnabled());
         await page.evaluate(() => { app.switchSection('sales'); app.switchSection('inventory'); });
         assert.equal(await page.locator('#purchase-suggestions-btn').isVisible(), false);
         await page.evaluate(() => app.switchSection('settings'));

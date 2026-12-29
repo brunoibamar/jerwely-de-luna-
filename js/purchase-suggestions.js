@@ -89,20 +89,16 @@ class PurchaseSuggestions {
     static bind() {
         const byId = id => document.getElementById(id);
         byId('purchase-suggestions-btn')?.addEventListener('click', () => {
-            if (byId('purchase-suggestions-panel').classList.contains('hidden')) this.open(); else this.close();
+            if (this._isOpen()) this.close(); else this.open();
         });
         byId('purchase-suggestions-days')?.addEventListener('change', () => this.open());
         byId('purchase-suggestions-close')?.addEventListener('click', () => this.close());
-        byId('purchase-suggestions-off')?.addEventListener('click', async () => {
-            if (!Auth.hasAdminAccess()) return;
-            try {
-                await AppStorage.transaction(() => Settings.saveSettings({ ...Settings.getSettings(), purchaseSuggestions: false }));
-                const box = byId('purchase-suggestions-active'); if (box) box.checked = false;
-                this.refresh();
-                Toast.success('Sugerencias desactivadas. Puede volver a activarlas en Configuración.');
-            } catch (error) { Toast.error('No se pudo guardar el cambio.'); }
-        });
+        // Se cierra al tocar fuera o con Escape, para no estorbar.
+        document.addEventListener('click', e => { if (this._isOpen() && !e.target.closest('.suggest-anchor')) this.close(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && this._isOpen()) { this.close(); byId('purchase-suggestions-btn').focus(); } });
     }
+
+    static _isOpen() { return document.getElementById('purchase-suggestions-panel')?.classList.contains('hidden') === false; }
 
     // Al entrar a Inventario: panel cerrado y botón según la configuración.
     static refresh() {
@@ -148,10 +144,8 @@ class PurchaseSuggestions {
         root.appendChild(node('p', buy.length ? `Compra primero: ${names(buy.slice(0, 3).map(i => i.category))}.` : 'Por ahora no te urge comprar nada.', 'suggest-headline'));
 
         const reason = i => {
-            const sold = i.pieces ? `Vendiste ${i.pieces} en ${data.observed} días` : `Sin ventas en ${data.observed} días`;
-            if (!i.stock) return `${sold} · ya no te quedan`;
-            const lasts = Math.max(1, Math.round(i.coverage));
-            return `${sold} · te quedan ${i.stock}` + (i.pieces && lasts <= 365 ? ` · alcanza para ${lasts} ${lasts === 1 ? 'día' : 'días'}` : i.pieces ? ' · alcanza para más de un año' : '');
+            if (!i.pieces) return `Sin ventas, quedan ${i.stock}`;
+            return `Vendiste ${i.pieces}, ${i.stock ? `quedan ${i.stock}` : 'ya no quedan'}`;
         };
         const section = (title, items, action) => {
             if (!items.length) return;
@@ -165,11 +159,12 @@ class PurchaseSuggestions {
             root.append(node('h4', title, 'suggest-group'), list);
         };
         section('Conviene comprar', buy, i => `Compra unas ${i.buy}`.replace(/^Compra unas 1$/, 'Compra 1'));
-        section('No compres por ahora, está detenido', stuck, i => i.stuckMoney ? `${money(i.stuckMoney)} detenidos` : `${pieces(i.excess)} de más`);
-        section('Vas bien con lo que tienes', group('ok'), () => 'Suficiente');
+        section('No compres por ahora', stuck, i => i.stuckMoney ? `${money(i.stuckMoney)} detenidos` : `${pieces(i.excess)} de más`);
+        const ok = group('ok');
+        if (ok.length) root.appendChild(node('p', `Tienes suficiente: ${names(ok.map(i => i.category))}.`, 'suggest-note'));
 
-        if (data.december) root.appendChild(node('p', 'Estos días incluyen la temporada navideña, en la que se puede vender más de lo normal. Antes de comprar mucho, compara con “Últimos 90 días”.', 'suggest-note'));
-        root.appendChild(node('p', 'Se calcula para surtir un mes, con tus ventas y la existencia registrada en Inventario. Si algo acaba de llegar, espera unos días antes de tomarlo como detenido.', 'suggest-note'));
+        if (data.december) root.appendChild(node('p', 'Incluye ventas de Navidad: compara con 90 días antes de comprar mucho.', 'suggest-note'));
+        root.appendChild(node('p', `Para surtir un mes, según lo vendido en ${data.observed} días y la existencia registrada.`, 'suggest-note suggest-small'));
     }
 }
 if (typeof window !== 'undefined') window.PurchaseSuggestions = PurchaseSuggestions;
