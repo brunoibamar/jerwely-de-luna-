@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Jewerly De Luna - Punto de Venta</title>
-    <link rel="stylesheet" href="css/styles.css?v=20261224-history2">
+    <link rel="stylesheet" href="css/styles.css?v=20261229-suggest1">
     <link rel="stylesheet" href="css/login-premium.css?v=20261118-login1">
 </head>
     <body>
@@ -713,7 +713,20 @@
                 <section id="inventory-section" class="section">
                     <div class="inventory-toolbar">
                         <input type="text" id="inventory-search" placeholder="Buscar en inventario..." class="search-input">
+                        <button type="button" id="purchase-suggestions-btn" class="btn btn-outline hidden" aria-expanded="false" aria-controls="purchase-suggestions-panel">Sugerencias</button>
                         <button id="add-inventory-btn" class="btn btn-primary admin-only">Nuevo Producto</button>
+                    </div>
+                    <div id="purchase-suggestions-panel" class="month-rank-section suggest-panel hidden">
+                        <div class="suggest-header">
+                            <h3 class="section-title">Qué te conviene comprar</h3>
+                            <select id="purchase-suggestions-days" aria-label="Ventas que se toman en cuenta">
+                                <option value="30">Últimos 30 días</option>
+                                <option value="90">Últimos 90 días</option>
+                            </select>
+                            <button type="button" id="purchase-suggestions-close" class="btn btn-outline btn-sm">Cerrar</button>
+                        </div>
+                        <div id="purchase-suggestions-content" aria-live="polite"></div>
+                        <button type="button" id="purchase-suggestions-off" class="suggest-off">No me sirve, quitar este botón</button>
                     </div>
                     <div class="inventory-grid" id="inventory-grid">
                     </div>
@@ -1175,6 +1188,12 @@
                          <input type="number" id="low-stock-input" min="1" placeholder=" ">
                          <label for="low-stock-input">Umbral de Stock Bajo</label>
                      </div>
+                      <div class="checkbox-group">
+                          <input type="checkbox" id="purchase-suggestions-active" style="margin-right: 8px;">
+                          <label for="purchase-suggestions-active" style="position: static; transform: none; background: none; padding: 0; display: inline;">
+                              Mostrar el botón Sugerencias en Inventario
+                          </label>
+                      </div>
 
                     <div class="form-divider">
                         <h3 class="form-divider-title">Correo para Reportes</h3>
@@ -1458,10 +1477,11 @@
      <script src="js/backup.js?v=20261104-history1"></script>
      <script src="js/monthly-archive.js?v=20261224-history2"></script>
      <script src="js/monthly-archive-view.js?v=20261104-history1"></script>
+     <script src="js/purchase-suggestions.js?v=20261229-suggest1"></script>
      <script src="js/returns.js?v=20261104-history1"></script>
       <script src="js/guarantee.js?v=20261104-history1"></script>
       <script src="js/telegram-notify.js?v=20261104-history1"></script>
       <script src="js/guest-admin.js?v=20261118-resumed-access1"></script>
-      <script src="js/app.js?v=20261224-history2"></script>
+      <script src="js/app.js?v=20261229-suggest1"></script>
 </body>
 </html>

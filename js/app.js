@@ -1665,6 +1665,7 @@ class App {
         this.activeSection = sectionId;
 
         if (sectionId === 'inventory') {
+            PurchaseSuggestions.refresh();
             Inventory.renderCatalog();
         }
         if (sectionId === 'reports') {
@@ -3888,6 +3889,7 @@ class App {
     }
 
     bindInventoryEvents() {
+        PurchaseSuggestions.bind();
         const inventorySearch = document.getElementById('inventory-search');
         if (inventorySearch) {
              inventorySearch.addEventListener('input', (e) => {
@@ -4789,6 +4791,9 @@ class App {
                      settings.lowStockThreshold = parseInt(stockEl.value) || 5;
                      saved = true;
                  }
+
+                 const suggestionsEl = document.getElementById('purchase-suggestions-active');
+                 if (suggestionsEl) { settings.purchaseSuggestions = suggestionsEl.checked; saved = true; }
 
                  const buenFinEl = document.getElementById('buen-fin-active');
                  if (buenFinEl) {
@@ -7186,6 +7191,9 @@ class App {
 
         const stockEl = document.getElementById('low-stock-input');
         if (stockEl) stockEl.value = settings.lowStockThreshold || 5;
+
+        const suggestionsEl = document.getElementById('purchase-suggestions-active');
+        if (suggestionsEl) suggestionsEl.checked = settings.purchaseSuggestions !== false;
 
         const buenFinEl = document.getElementById('buen-fin-active');
         if (buenFinEl) {
